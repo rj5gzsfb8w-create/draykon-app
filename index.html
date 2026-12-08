@@ -43,7 +43,7 @@ a{color:var(--sable)}
 .lab::after{content:"";display:block;width:28px;height:1.5px;background:var(--coyote);margin-top:9px}
 .slash{color:var(--coyote);letter-spacing:-.05em;font-weight:800;margin-right:8px}
 /* accueil */
-.hero{padding:26px 0 10px;text-align:center}
+.hero{padding:58px 0 10px;text-align:center}
 .lock{position:relative;padding:34px 20px 30px;margin:8px 0 26px;color:var(--ecru)}
 .lock::before,.lock::after,.lock i::before,.lock i::after{content:"";position:absolute;width:22px;height:22px;border-color:var(--gris);border-style:solid}
 .lock::before{top:0;left:0;border-width:1.5px 0 0 1.5px}.lock::after{top:0;right:0;border-width:1.5px 1.5px 0 0}
@@ -164,6 +164,10 @@ h2::after{content:"";display:block;width:28px;height:1.5px;background:var(--coyo
 .inv{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 0;border-top:1px solid var(--line)}
 .inv code{color:var(--coyote);font:400 12px var(--h);letter-spacing:.06em}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);border-left:2px solid var(--coyote);color:var(--ecru);padding:11px 16px;font-size:13.5px;font-weight:600;z-index:50;max-width:90%;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+.ptr{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));width:40px;height:40px;margin-left:-20px;border-radius:50%;background:var(--card2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;z-index:40;opacity:0;transform:translateY(-60px);pointer-events:none}
+.ptr .emb{width:22px;color:var(--coyote)}
+.ptr.go .emb{animation:bl .8s ease-in-out infinite}
+.reload{position:absolute;top:calc(14px + env(safe-area-inset-top));right:18px;z-index:2;width:38px;height:38px;border:1px solid var(--line);background:rgba(19,19,18,.8);color:var(--sable);border-radius:3px;font-size:18px;line-height:1;padding:0}
 .spin{width:64px;margin:140px auto 0;color:var(--coyote);animation:bl 1.2s ease-in-out infinite}
 @keyframes bl{50%{opacity:.25}}
 </style>
@@ -279,6 +283,7 @@ function vChargement() { add($app, h('div', { class: 'spin' }, h('span', { class
 
 function vAccueil() {
   const fait = store.get('drk_fait');
+  add($app, h('button', { class: 'reload', 'aria-label': "Recharger l'appli", text: '⟳', onclick: rechargerAppli }));
   add($app, h('div', { class: 'hero' },
     h('div', { class: 'lock' }, h('i'), h('span', { class: 'emb' }), h('span', { class: 'lk' })),
     h('div', { class: 'lab', text: 'Étude terrain · 2026' }),
@@ -445,7 +450,7 @@ function vEquipe() {
       h('span', { class: 'badge', text: admin ? 'Admin' : 'Invité' }),
       h('button', { class: 'btn-s', text: 'Quitter', onclick: quitter }))));
   add($app, h('div', { class: 'live' }, h('i'), h('span', { id: 'maj', text: d.lignes.length + ' réponses · ' + heure(d.maj) }),
-    h('button', { class: 'btn-s', style: 'margin-left:auto', text: '⟳ Actualiser', onclick: () => rafraichir(false) })));
+    h('button', { class: 'btn-s', style: 'margin-left:auto', text: '⟳ Actualiser', onclick: rechargerAppli })));
   if (admin && d.codeParDefaut) add($app, h('div', { class: 'alerte', text: '⚠️ Votre code admin est encore « CHANGEZ-MOI ». Changez CODE_ADMIN dans le script, puis redéployez une nouvelle version.' }));
   const tabs = [['resultats', 'Résultats'], ['data', 'Data'], ['partager', 'Partager']];
   if (admin) tabs.push(['acces', 'Accès']);
@@ -682,6 +687,42 @@ function oAcces() {
   add($app, box);
   add($app, h('p', { class: 'note', style: 'font-size:12.5px', text: 'Votre code admin personnel se change dans le script (ligne CODE_ADMIN).' }));
 }
+
+/* ---------- recharger l'appli (nouvelle version + données) ---------- */
+function rechargerAppli() {
+  toast('Mise à jour…');
+  const go = () => location.reload();
+  try {
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+      navigator.serviceWorker.getRegistration().then(r => (r ? r.update() : null)).catch(() => {}).then(go);
+      setTimeout(go, 2500);
+    } else go();
+  } catch (e) { go(); }
+}
+
+/* Tirer vers le bas pour recharger (sauf pendant le questionnaire) */
+(function tirerPourRecharger() {
+  const ind = h('div', { class: 'ptr' }, h('span', { class: 'emb' }));
+  document.body.appendChild(ind);
+  let y0 = null, d = 0;
+  const SEUIL = 90;
+  addEventListener('touchstart', e => {
+    y0 = (scrollY <= 0 && S.vue !== 'questionnaire' && e.touches.length === 1) ? e.touches[0].clientY : null; d = 0;
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    d = Math.max(0, e.touches[0].clientY - y0);
+    const k = Math.min(d / SEUIL, 1);
+    ind.style.opacity = k;
+    ind.style.transform = 'translateY(' + (Math.min(d, SEUIL) * 0.6 - 40) + 'px) rotate(' + (d * 2) + 'deg)';
+  }, { passive: true });
+  addEventListener('touchend', () => {
+    if (y0 === null) return;
+    if (d >= SEUIL) { ind.classList.add('go'); ind.style.transform = 'translateY(14px)'; rechargerAppli(); }
+    else { ind.style.opacity = 0; ind.style.transform = 'translateY(-60px)'; }
+    y0 = null; d = 0;
+  });
+})();
 
 /* ---------- démarrage ---------- */
 (function demarrer() {
