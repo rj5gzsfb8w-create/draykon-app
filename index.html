@@ -164,6 +164,11 @@ h2::after{content:"";display:block;width:28px;height:1.5px;background:var(--coyo
 .inv{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 0;border-top:1px solid var(--line)}
 .inv code{color:var(--coyote);font:400 12px var(--h);letter-spacing:.06em}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);border-left:2px solid var(--coyote);color:var(--ecru);padding:11px 16px;font-size:13.5px;font-weight:600;z-index:50;max-width:90%;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+@keyframes inD{from{opacity:0;transform:translateX(42px)}to{opacity:1;transform:none}}
+@keyframes inG{from{opacity:0;transform:translateX(-42px)}to{opacity:1;transform:none}}
+#app.in-d{animation:inD .24s cubic-bezier(.2,.7,.2,1)}
+#app.in-g{animation:inG .24s cubic-bezier(.2,.7,.2,1)}
+.astuce{color:var(--gris);font:600 11px/1.4 var(--t);letter-spacing:.08em;margin-top:8px}
 .ptr{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));width:40px;height:40px;margin-left:-20px;border-radius:50%;background:var(--card2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;z-index:40;opacity:0;transform:translateY(-60px);pointer-events:none}
 .ptr .emb{width:22px;color:var(--coyote)}
 .ptr.go .emb{animation:bl .8s ease-in-out infinite}
@@ -273,7 +278,9 @@ function marque(sous) {
 }
 
 /* ---------- rendu ---------- */
-function render() {
+function render(sens) {
+  $app.classList.remove('in-d', 'in-g');
+  if (sens) { void $app.offsetWidth; $app.classList.add(sens === 'avant' ? 'in-d' : 'in-g'); }
   $app.textContent = '';
   const nav = document.querySelector('.nav'); if (nav) nav.remove();
   ({ chargement: vChargement, accueil: vAccueil, questionnaire: vQuestionnaire, merci: vMerci,
@@ -291,7 +298,7 @@ function vAccueil() {
     h('p', { text: "Trois passionnés, un objectif : un équipement tactique fonctionnel, durable et accessible. Votre retour terrain façonne nos premiers produits." }),
     h('div', { class: 'pills' }, h('div', { class: 'pill' }, h('b', { text: '05' }), 'minutes'), h('div', { class: 'pill' }, h('b', { text: '100%' }), 'anonyme'), h('div', { class: 'pill' }, h('b', { text: '00' }), 'engagement')),
     fait ? h('div', { class: 'box note', text: 'Vous avez déjà répondu depuis cet appareil. Merci !' }) : null,
-    h('button', { class: fait ? 'btn2' : 'btn', text: fait ? 'Répondre à nouveau' : 'Commencer  ›', onclick: () => { S.vue = 'questionnaire'; S.etape = 0; render(); scrollTo(0, 0); } }),
+    h('button', { class: fait ? 'btn2' : 'btn', text: fait ? 'Répondre à nouveau' : 'Commencer  ›', onclick: () => { S.vue = 'questionnaire'; S.etape = 0; render('avant'); scrollTo(0, 0); } }),
     h('button', { class: 'lien', text: 'Accès équipe', onclick: () => { S.vue = 'connexion'; S.errCode = ''; render(); } })
   ));
 }
@@ -305,10 +312,11 @@ function vQuestionnaire() {
   add($app, h('div', { class: 'etape' }, h('span', { class: 'slash', text: '///' }), 'Étape ' + deux(S.etape + 1) + ' / ' + deux(SECTIONS.length)));
   add($app, h('div', { class: 'sec', text: sec.titre }));
   if (sec.desc) add($app, h('p', { class: 'note', text: sec.desc }));
+  if (S.etape === 0) add($app, h('div', { class: 'astuce', text: '← Glissez sur le côté pour avancer ou revenir →' }));
   sec.qs.forEach(q => add($app, carteSaisie(q)));
   if (S.avertPrix) add($app, h('div', { class: 'alerte', text: "Vos prix semblent dans le désordre : normalement « trop bas » < « bonne affaire » < « cher » < « trop cher ». Corrigez si besoin, ou continuez." }));
   const nav = h('div', { class: 'nav' }, h('div', null,
-    S.etape > 0 ? h('button', { class: 'btn2', text: '← Retour', onclick: () => { S.etape--; S.avertPrix = false; render(); scrollTo(0, 0); } }) : null,
+    h('button', { class: 'btn2', text: '← Retour', onclick: retour }),
     h('button', { class: 'btn', disabled: S.envoi ? 'disabled' : null, text: S.envoi ? 'Envoi…' : (der ? 'Envoyer mes réponses' : 'Suivant →'), onclick: suivant })));
   document.body.appendChild(nav);
 }
@@ -372,7 +380,7 @@ function suivant() {
     if (!(p[0] <= p[1] && p[1] <= p[2] && p[2] <= p[3])) { S.avertPrix = true; render(); scrollTo(0, document.body.scrollHeight); return; }
   }
   S.avertPrix = false;
-  if (S.etape < SECTIONS.length - 1) { S.etape++; render(); scrollTo(0, 0); return; }
+  if (S.etape < SECTIONS.length - 1) { S.etape++; render('avant'); scrollTo(0, 0); return; }
   S.envoi = true; render();
   api('envoyerReponse', S.rep).then(() => {
     store.set('drk_fait', '1'); S.rep = {}; S.envoi = false; S.etape = 0; S.vue = 'merci'; render(); scrollTo(0, 0);
@@ -688,6 +696,37 @@ function oAcces() {
   add($app, h('p', { class: 'note', style: 'font-size:12.5px', text: 'Votre code admin personnel se change dans le script (ligne CODE_ADMIN).' }));
 }
 
+/* ---------- navigation : retour et glisser ---------- */
+function retour() {
+  S.avertPrix = false;
+  if (S.vue === 'questionnaire') {
+    if (S.etape > 0) S.etape--;
+    else S.vue = S.code ? 'equipe' : 'accueil';
+  } else if (S.vue === 'connexion' || S.vue === 'merci') {
+    S.vue = S.code ? 'equipe' : 'accueil';
+  } else return;
+  render('arriere'); scrollTo(0, 0);
+}
+function avancer() {
+  if (S.vue === 'questionnaire') { if (!S.envoi) suivant(); }
+  else if (S.vue === 'accueil') { S.vue = 'questionnaire'; S.etape = 0; render('avant'); scrollTo(0, 0); }
+}
+(function glisser() {
+  let x0 = null, y0 = 0, t0 = 0;
+  addEventListener('touchstart', e => {
+    const t = e.target;
+    if (e.touches.length !== 1 || (t.closest && t.closest('input,textarea,select,.tabs,.share'))) { x0 = null; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now();
+  }, { passive: true });
+  addEventListener('touchend', e => {
+    if (x0 === null) return;
+    const p = e.changedTouches[0], dx = p.clientX - x0, dy = p.clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.6 || Date.now() - t0 > 800) return;
+    if (dx > 0) retour(); else avancer();
+  }, { passive: true });
+})();
+
 /* ---------- recharger l'appli (nouvelle version + données) ---------- */
 function rechargerAppli() {
   toast('Mise à jour…');
@@ -704,13 +743,15 @@ function rechargerAppli() {
 (function tirerPourRecharger() {
   const ind = h('div', { class: 'ptr' }, h('span', { class: 'emb' }));
   document.body.appendChild(ind);
-  let y0 = null, d = 0;
+  let y0 = null, x0 = 0, d = 0;
   const SEUIL = 90;
   addEventListener('touchstart', e => {
     y0 = (scrollY <= 0 && S.vue !== 'questionnaire' && e.touches.length === 1) ? e.touches[0].clientY : null; d = 0;
+    x0 = e.touches[0].clientX;
   }, { passive: true });
   addEventListener('touchmove', e => {
     if (y0 === null) return;
+    if (Math.abs(e.touches[0].clientX - x0) > Math.abs(e.touches[0].clientY - y0)) { d = 0; ind.style.opacity = 0; return; }
     d = Math.max(0, e.touches[0].clientY - y0);
     const k = Math.min(d / SEUIL, 1);
     ind.style.opacity = k;
